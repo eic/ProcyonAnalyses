@@ -2,7 +2,7 @@
 schema_version: 1
 id: Inclusive/NeutralCurrentReducedCrossSection
 title: The inclusive neutral-current reduced cross section in e p scattering at 10 × 100 GeV
-status: draft
+status: active
 tiers: [generator, simulation]
 result_kind: projection
 

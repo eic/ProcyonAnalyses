@@ -29,7 +29,7 @@ No plans yet.
 
 ### [Inclusive reactions](ProcyonAnalyses/Inclusive/README.md)
 
-- [The inclusive neutral-current reduced cross section in e p scattering at 10 × 100 GeV](ProcyonAnalyses/Inclusive/NeutralCurrentReducedCrossSection/README.md) — *draft*
+- [The inclusive neutral-current reduced cross section in e p scattering at 10 × 100 GeV](ProcyonAnalyses/Inclusive/NeutralCurrentReducedCrossSection/README.md)
 
 ### [Jets and heavy flavour](ProcyonAnalyses/JetsAndHeavyFlavor/README.md)
 

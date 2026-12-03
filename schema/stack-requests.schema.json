@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eic/ProcyonAnalyses/blob/main/schema/stack-requests.schema.json",
+  "title": "Procyon stack requests (StackRequests/requests.yaml)",
+  "description": "The register of capabilities Procyon asks the shared EIC software to provide. StackRequests/README.md defines what every key means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "requests"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "requests": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/request" }
+    }
+  },
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "home", "status", "plans"],
+      "properties": {
+        "id": {
+          "description": "The stack gap's identifier: the one the code repository's procyon/stack_gaps.yaml declares it under.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 64
+        },
+        "title": {
+          "description": "One line: the capability, named as the upstream project would name it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\n]*$"
+        },
+        "home": {
+          "description": "The part of the stack a shared implementation would belong to.",
+          "enum": ["EICrecon", "EDM4eic", "container", "campaign", "benchmarks", "other"]
+        },
+        "status": {
+          "enum": ["proposed", "requested", "accepted", "delivered", "declined", "withdrawn"]
+        },
+        "plans": {
+          "description": "The plans that need the capability, by id.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*/[A-Z][A-Za-z0-9]*$" }
+        },
+        "upstream": {
+          "description": "The issue, pull request or production request in the upstream project, filed by a human.",
+          "type": "string",
+          "pattern": "^https://[^\\s]+$"
+        },
+        "delivered_in": {
+          "description": "The upstream release that carries the capability, and the container or campaign tag through which a plan can pin it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["requested", "accepted", "delivered", "declined"] } } },
+          "then": { "required": ["upstream"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "proposed" } } },
+          "then": { "not": { "required": ["upstream"] } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "delivered" } } },
+          "then": { "required": ["delivered_in"] },
+          "else": { "not": { "required": ["delivered_in"] } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["declined", "withdrawn"] } } },
+          "then": { "required": ["notes"] }
+        }
+      ]
+    }
+  }
+}

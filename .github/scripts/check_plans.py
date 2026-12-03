@@ -14,6 +14,10 @@ with a `README.md`, and a *plan* is a subdirectory of an area holding a `README.
     deliverable and every acceptance quantity, so that neither file can carry an item the
     other does not define.
 
+It checks the register of stack requests, `StackRequests/requests.yaml`, against
+`schema/stack-requests.schema.json`: its entries are ordered by a unique `id`, and every plan an
+entry names exists.
+
 It also checks the lists derived from the tree: the plan list in the root `README.md` (between
 the `plans:begin` / `plans:end` markers) and the `plan` dropdown of the issue templates. GitHub
 issue forms are static YAML, so the copies cannot be removed, but they can be checked and
@@ -39,6 +43,8 @@ COMPLETED_DIRNAME = "Completed"
 LIST_BEGIN = "<!-- plans:begin -->"
 LIST_END = "<!-- plans:end -->"
 DROPDOWN_TEMPLATES = ("1-intention.yml", "2-plan-issue.yml")
+STACK_REQUESTS = "StackRequests/requests.yaml"
+STACK_REQUESTS_SCHEMA = "schema/stack-requests.schema.json"
 HEADING_PREFIX = "# Analysis plan: "
 
 _TARGET_TOKEN = re.compile(r"\bT[0-9]+\.[0-9]+\b")
@@ -275,6 +281,36 @@ def sync_dropdowns(root: pathlib.Path, plans: list[Plan], fix: bool) -> list[str
     return errors
 
 
+def check_stack_requests(root: pathlib.Path, plan_ids: set[str]) -> list[str]:
+    """The register of stack requests is well-formed, ordered by unique id, and names real plans."""
+    path = root / STACK_REQUESTS
+    if not path.is_file():
+        return [f"{STACK_REQUESTS}: missing"]
+    schema = json.loads((root / STACK_REQUESTS_SCHEMA).read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        return [f"{STACK_REQUESTS}: not valid YAML: {exc}"]
+    found = sorted(jsonschema.Draft202012Validator(schema).iter_errors(data), key=lambda e: list(e.absolute_path))
+    if found:
+        return [
+            f"{STACK_REQUESTS}: {'/'.join(str(part) for part in err.absolute_path) or '(top level)'}: {err.message}"
+            for err in found
+        ]
+    errors = []
+    ids = [request["id"] for request in data["requests"]]
+    for dup in _duplicates(ids):
+        errors.append(f"{STACK_REQUESTS}: request id {dup} appears more than once")
+    if ids != sorted(ids):
+        errors.append(f"{STACK_REQUESTS}: requests are not ordered by id")
+    for request in data["requests"]:
+        for plan in request["plans"]:
+            if plan not in plan_ids:
+                errors.append(f"{STACK_REQUESTS}: request {request['id']} names the plan {plan}, which does not exist")
+    return errors
+
+
 def run(root: pathlib.Path, fix: bool = False) -> list[str]:
     schema = json.loads((root / "schema" / "analysis.schema.json").read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator.check_schema(schema)
@@ -310,6 +346,7 @@ def run(root: pathlib.Path, fix: bool = False) -> list[str]:
             for err in validator.iter_errors(data):
                 errors.append(f"Template/analysis.yaml: {err.message}")
 
+    errors += check_stack_requests(root, {p.path_id for p in active + completed})
     errors += sync_readme(root, active, fix)
     errors += sync_dropdowns(root, active, fix)
     return errors

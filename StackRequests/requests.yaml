@@ -1,0 +1,5 @@
+# The stack requests: capabilities Procyon has asked, or means to ask, the shared EIC software to
+# provide. README.md beside this file defines every key; schema/stack-requests.schema.json
+# validates it. Entries are ordered by id.
+schema_version: 1
+requests: []

@@ -45,6 +45,13 @@ No plans yet.
 Plans the maintainers have declared complete are archived under
 [`Completed/`](Completed/README.md), outside the active list above.
 
+## Stack requests
+
+Where an analysis had to build something the shared EIC software should provide, the request for
+the shared version is tracked in [`StackRequests/`](StackRequests/README.md): what was asked, of
+which project, by which upstream issue, and what became of it. Agents prepare the material;
+humans decide and file.
+
 ## What a plan is
 
 An analysis plan fixes, before any result exists, what will be measured, on which inputs, with
@@ -204,6 +211,13 @@ Three rules govern how a plan relates to the software it builds on:
   written without a sample that does not exist, the plan is not ready; requesting the sample is
   for a human to do through the production working group.
 
+- **Ask, through a human, and keep a record.** A capability that an analysis had to build for
+  itself, and that other analyses would need too, is worth asking the upstream project for. The
+  asking is a human's: it is recorded under [`StackRequests/`](StackRequests/README.md), filed
+  upstream by a person in their own name, and never by an agent. A request changes nothing about
+  a plan until the capability is delivered; then the plan is amended to pin and consume it, and
+  the analysis-level version is deleted.
+
 ### Porting existing work
 
 - **Specify the analysis, not your existing code.** A plan may direct a greenfield analysis or
@@ -217,12 +231,13 @@ Three rules govern how a plan relates to the software it builds on:
 
 Anyone can open a pull request against a plan. It merges once it has an approving review from a
 member of the `@eic/procyon-analysis-reviewers` team (the code owners for plan content) and the
-`build` check passes. Infrastructure files (the workflows, the scripts, the schema) stay with the
-core `@eic/procyon-humans` team.
+`build` check passes. Infrastructure files (the workflows, the scripts, the schema) and the
+register of stack requests stay with the core `@eic/procyon-humans` team.
 
 The `build` check validates every `analysis.yaml` against the schema, checks that each plan's
-`README.md` and `analysis.yaml` name the same targets, and checks that the generated lists
-(the plan list above and the issue-template dropdowns) are current. Run it locally with:
+`README.md` and `analysis.yaml` name the same targets, validates the register of stack requests,
+and checks that the generated lists (the plan list above and the issue-template dropdowns) are
+current. Run it locally with:
 
 ```bash
 python3 -m pip install pyyaml jsonschema

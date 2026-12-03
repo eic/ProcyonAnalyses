@@ -99,4 +99,5 @@ maintainers have judged the results against it.
 
 - `@eic/procyon-analysis-reviewers` owns plan content and approves plan pull requests.
 - `@eic/procyon-humans` owns the infrastructure: the workflows, the scripts, the schema and
-  `CONVENTIONS.md`.
+  `CONVENTIONS.md`. It also owns [`StackRequests/`](StackRequests/README.md), because a request
+  to an upstream project speaks for the whole project.

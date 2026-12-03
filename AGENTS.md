@@ -3,7 +3,7 @@
 Read [`README.md`](README.md) before doing anything in this repository. It is normative, not
 background: the **Writing an analysis plan** section is the standing checklist that all plan
 content is held against, and it covers how a plan relates to the software stack (use the stack's
-implementations, never wait for it, never push work to it).
+implementations, never wait for it, never push work to it, ask through a human).
 
 Read [`CONVENTIONS.md`](CONVENTIONS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md) as well before
 opening or reviewing a pull request.
@@ -23,6 +23,12 @@ models were used. A plan written this way starts as `status: draft`.
 
 Never change `status` from `draft` to `active`, and never set `blinding.unblinded`. Both record a
 human decision.
+
+The same holds for [`StackRequests/`](StackRequests/README.md). Whether Procyon asks another
+project for something is a human decision, and the asking is done by a person: never add or
+change an entry there on your own initiative, and never open an issue, a pull request or a
+production request in an upstream project. If the stack lacks something your target needs,
+declare it in the code repo as its contract describes, and leave the request to a human.
 
 ## Reviewing a pull request
 

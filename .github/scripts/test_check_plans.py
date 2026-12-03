@@ -16,7 +16,7 @@ EXEMPLAR = "ProcyonAnalyses/Inclusive/NeutralCurrentReducedCrossSection"
 @pytest.fixture
 def root(tmp_path: pathlib.Path) -> pathlib.Path:
     """A copy of the repository's checked content, free to be broken."""
-    for name in ("README.md", "schema", "Template", "ProcyonAnalyses", "Completed"):
+    for name in ("README.md", "schema", "Template", "ProcyonAnalyses", "Completed", "StackRequests"):
         src = REPO / name
         if src.is_dir():
             shutil.copytree(src, tmp_path / name)
@@ -167,3 +167,74 @@ def test_new_plan_enters_dropdowns(root):
 def test_area_without_readme(root):
     (root / "ProcyonAnalyses" / "Orphan").mkdir()
     assert any("area has no README.md" in e for e in check_plans.run(root))
+
+
+# --- the register of stack requests ------------------------------------------------------------
+
+PLAN = "Inclusive/NeutralCurrentReducedCrossSection"
+UPSTREAM = "https://github.com/eic/EICrecon/issues/1"
+
+
+def request(**changes) -> dict:
+    entry = {"id": "electron-finder", "title": "Scattered-electron finder", "home": "EICrecon",
+             "status": "proposed", "plans": [PLAN]}
+    entry.update(changes)
+    return {key: value for key, value in entry.items() if value is not None}
+
+
+def requests_errors(root: pathlib.Path, *entries: dict) -> str:
+    path = root / "StackRequests" / "requests.yaml"
+    path.write_text(yaml.safe_dump({"schema_version": 1, "requests": list(entries)}), encoding="utf-8")
+    return "\n".join(check_plans.run(root))
+
+
+@pytest.mark.parametrize("entry", [
+    request(),
+    request(status="requested", upstream=UPSTREAM),
+    request(status="accepted", upstream=UPSTREAM, notes="planned for the next release"),
+    request(status="delivered", upstream=UPSTREAM, delivered_in="EICrecon v1.40.0; eic_xl 27.01.0-stable"),
+    request(status="declined", upstream=UPSTREAM, notes="out of scope for the reconstruction"),
+    request(status="withdrawn", notes="the plan no longer needs it"),
+    request(home="other", notes="belongs in the algorithms library"),
+])
+def test_wellformed_requests_are_accepted(root, entry):
+    assert requests_errors(root, entry) == ""
+
+
+@pytest.mark.parametrize("entry, fragment", [
+    (request(id="Electron_Finder"), "does not match"),
+    (request(home="Geant4"), "is not one of"),
+    (request(status="filed"), "is not one of"),
+    (request(plans=[]), "should be non-empty"),
+    (request(owner="someone"), "Additional properties"),
+    (request(upstream="see the tracker"), "does not match"),
+    (request(upstream=UPSTREAM), "should not be valid"),                    # proposed: nothing is filed yet
+    (request(status="requested"), "'upstream' is a required property"),
+    (request(status="delivered", upstream=UPSTREAM), "'delivered_in' is a required property"),
+    (request(status="accepted", upstream=UPSTREAM, delivered_in="v1"), "should not be valid"),
+    (request(status="declined", upstream=UPSTREAM), "'notes' is a required property"),
+    (request(status="withdrawn"), "'notes' is a required property"),
+])
+def test_malformed_requests_are_rejected(root, entry, fragment):
+    out = requests_errors(root, entry)
+    assert "StackRequests/requests.yaml" in out and fragment in out
+
+
+def test_request_ids_are_unique_and_ordered(root):
+    assert "appears more than once" in requests_errors(root, request(), request())
+    out = requests_errors(root, request(id="b-second"), request(id="a-first"))
+    assert "not ordered by id" in out
+
+
+def test_a_request_names_plans_that_exist(root):
+    out = requests_errors(root, request(plans=[PLAN, "Inclusive/NoSuchPlan"]))
+    assert out == ("StackRequests/requests.yaml: request electron-finder names the plan "
+                   "Inclusive/NoSuchPlan, which does not exist")
+
+
+def test_the_register_must_exist_and_parse(root):
+    path = root / "StackRequests" / "requests.yaml"
+    path.write_text("requests: [", encoding="utf-8")
+    assert "not valid YAML" in "\n".join(check_plans.run(root))
+    path.unlink()
+    assert "StackRequests/requests.yaml: missing" in check_plans.run(root)

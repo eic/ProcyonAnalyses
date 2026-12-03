@@ -8,3 +8,6 @@
 /.github/             @eic/procyon-humans
 /schema/              @eic/procyon-humans
 /CONVENTIONS.md       @eic/procyon-humans
+
+# A request to an upstream project speaks for the project, so the register is the core team's.
+/StackRequests/       @eic/procyon-humans

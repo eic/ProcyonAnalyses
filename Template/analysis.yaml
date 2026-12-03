@@ -49,6 +49,20 @@ systematics:
 #     - A condition that must hold before unblinding.
 #   unblinded: false           # only a human reviewer's approving pull request sets this to true
 
+# Required when a target rests on an analysis-level stand-in for something the stack lacks;
+# delete otherwise. See "The stack" in the repository README.
+# stack:
+#   - request: gap-id          # the entry in StackRequests/requests.yaml
+#     targets: [T0.1]
+#     source: stand_in         # stand_in | in_workflow | campaign
+#     transition: replace      # replace | keep
+#     replacement:
+#       description: What the stack will provide, in its own names.
+#       collections: []
+#     cross_check: false
+#     equivalence:
+#       - {quantity: quantity_key, relation: "<=", value: 0.0}
+
 targets:
   - id: T0.1
     title: The title, equal to the README's

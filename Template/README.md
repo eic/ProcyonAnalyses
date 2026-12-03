@@ -32,6 +32,13 @@ The project-wide [conventions](../../../CONVENTIONS.md) hold. This plan adds the
 
 1. **<The convention, as a statement.>** <What it means precisely, and which error it avoids.>
 
+## Stack
+
+<Only for a plan with a `stack` block; delete otherwise. For each entry: what the stack lacks,
+which targets stand in for it, and what replaces the stand-in (`replacement`). Then the
+transition: `replace` or `keep`, and why. The quantity `<quantity_key>` of `equivalence` is <its
+definition: which two versions are compared, on which events, by which measure>.>
+
 ## Blinding
 
 <Only for a plan with a `data` tier; delete otherwise. What is hidden (`blinding.hidden`), what

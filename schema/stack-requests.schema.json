@@ -37,7 +37,8 @@
           "enum": ["EICrecon", "EDM4eic", "container", "campaign", "benchmarks", "other"]
         },
         "status": {
-          "enum": ["proposed", "requested", "accepted", "delivered", "declined", "withdrawn"]
+          "description": "How far the request has come. The three delivery stages are ordered: released, in_container, in_campaign; the status is the furthest one reached.",
+          "enum": ["proposed", "requested", "accepted", "released", "in_container", "in_campaign", "declined", "withdrawn"]
         },
         "plans": {
           "description": "The plans that need the capability, by id.",
@@ -51,16 +52,54 @@
           "type": "string",
           "pattern": "^https://[^\\s]+$"
         },
-        "delivered_in": {
-          "description": "The upstream release that carries the capability, and the container or campaign tag through which a plan can pin it.",
-          "type": "string",
-          "minLength": 1
+        "provides": {
+          "description": "What shows that the capability has arrived, in a form a machine can look for.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "version": {
+              "description": "The first release of the home project that carries it, without a leading 'v'.",
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)*$"
+            },
+            "collections": {
+              "description": "The output collections that carry it, as the reconstruction names them.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" }
+            }
+          }
+        },
+        "delivery": {
+          "description": "Where each delivery stage was reached. A stage that does not apply to the capability is left out.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "released": {
+              "description": "The release of the home project, e.g. 'EICrecon v1.44.0'.",
+              "type": "string",
+              "minLength": 1
+            },
+            "in_container": {
+              "description": "The first container tag that carries it, e.g. '26.12.0-stable'.",
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)*(-[a-z0-9]+)?$"
+            },
+            "in_campaign": {
+              "description": "The first campaign tag whose output carries it, e.g. '26.12.0'.",
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)*$"
+            }
+          }
         },
         "notes": { "type": "string", "minLength": 1 }
       },
       "allOf": [
         {
-          "if": { "properties": { "status": { "enum": ["requested", "accepted", "delivered", "declined"] } } },
+          "if": { "properties": { "status": { "enum": ["requested", "accepted", "released", "in_container", "in_campaign", "declined"] } } },
           "then": { "required": ["upstream"] }
         },
         {
@@ -68,9 +107,31 @@
           "then": { "not": { "required": ["upstream"] } }
         },
         {
-          "if": { "properties": { "status": { "const": "delivered" } } },
-          "then": { "required": ["delivered_in"] },
-          "else": { "not": { "required": ["delivered_in"] } }
+          "if": { "properties": { "status": { "enum": ["proposed", "requested", "accepted", "declined", "withdrawn"] } } },
+          "then": { "not": { "required": ["delivery"] } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "released" } } },
+          "then": {
+            "required": ["delivery"],
+            "properties": {
+              "delivery": {
+                "required": ["released"],
+                "not": { "anyOf": [{ "required": ["in_container"] }, { "required": ["in_campaign"] }] }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "in_container" } } },
+          "then": {
+            "required": ["delivery"],
+            "properties": { "delivery": { "required": ["in_container"], "not": { "required": ["in_campaign"] } } }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "in_campaign" } } },
+          "then": { "required": ["delivery"], "properties": { "delivery": { "required": ["in_campaign"] } } }
         },
         {
           "if": { "properties": { "status": { "enum": ["declined", "withdrawn"] } } },

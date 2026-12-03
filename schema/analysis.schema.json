@@ -168,6 +168,73 @@
         "unblinded": { "type": "boolean" }
       }
     },
+    "stack": {
+      "description": "How the plan relates to capabilities the shared EIC software lacks: what each target runs now, what the stack will provide, and the criterion the replacement must meet. Fixed before the replacement exists.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request", "targets", "source", "transition", "replacement", "cross_check", "equivalence"],
+        "properties": {
+          "request": {
+            "description": "The id of the entry in StackRequests/requests.yaml.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "targets": {
+            "description": "The targets of this plan that use the capability.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/target_id" }
+          },
+          "source": {
+            "description": "What the targets run at this commit: the analysis-level stand-in, the stack's implementation run by the workflow from the pinned container, or the campaign's output.",
+            "enum": ["stand_in", "in_workflow", "campaign"]
+          },
+          "transition": {
+            "description": "replace: the stack's version becomes the source and the stand-in is deleted. keep: the stand-in remains the source for good, and the stack's version is only a cross-check.",
+            "enum": ["replace", "keep"]
+          },
+          "replacement": {
+            "description": "What the stack provides in place of the stand-in.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["description"],
+            "properties": {
+              "description": { "type": "string", "minLength": 1 },
+              "collections": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" }
+              }
+            }
+          },
+          "cross_check": {
+            "description": "Whether the stand-in and the stack's version both run, on the same events, and the equivalence criteria are evaluated.",
+            "type": "boolean"
+          },
+          "equivalence": {
+            "description": "The criteria the two versions must meet against each other, evaluated on every sample while cross_check is true. The README defines each quantity.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/criterion" }
+          }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "transition": { "const": "keep" } } },
+            "then": { "properties": { "source": { "const": "stand_in" } } }
+          },
+          {
+            "if": { "properties": { "source": { "const": "stand_in" }, "transition": { "const": "replace" } } },
+            "then": { "properties": { "cross_check": { "const": false } } }
+          }
+        ]
+      }
+    },
     "targets": {
       "type": "array",
       "minItems": 1,
@@ -204,16 +271,7 @@
           "acceptance": {
             "description": "Quantitative criteria, evaluated mechanically. The README defines each quantity.",
             "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["quantity", "relation", "value"],
-              "properties": {
-                "quantity": { "$ref": "#/$defs/key" },
-                "relation": { "enum": ["<", "<=", "==", ">=", ">"] },
-                "value": { "type": "number" }
-              }
-            }
+            "items": { "$ref": "#/$defs/criterion" }
           }
         }
       }
@@ -231,6 +289,16 @@
   "$defs": {
     "tier": { "enum": ["generator", "simulation", "data"] },
     "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-    "target_id": { "type": "string", "pattern": "^T[0-9]+\\.[0-9]+$" }
+    "target_id": { "type": "string", "pattern": "^T[0-9]+\\.[0-9]+$" },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quantity", "relation", "value"],
+      "properties": {
+        "quantity": { "$ref": "#/$defs/key" },
+        "relation": { "enum": ["<", "<=", "==", ">=", ">"] },
+        "value": { "type": "number" }
+      }
+    }
   }
 }

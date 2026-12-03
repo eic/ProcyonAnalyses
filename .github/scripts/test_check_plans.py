@@ -192,7 +192,14 @@ def requests_errors(root: pathlib.Path, *entries: dict) -> str:
     request(),
     request(status="requested", upstream=UPSTREAM),
     request(status="accepted", upstream=UPSTREAM, notes="planned for the next release"),
-    request(status="delivered", upstream=UPSTREAM, delivered_in="EICrecon v1.40.0; eic_xl 27.01.0-stable"),
+    request(status="accepted", upstream=UPSTREAM, provides={"version": "1.44.0", "collections": ["TruthBorn"]}),
+    request(status="released", upstream=UPSTREAM, delivery={"released": "EICrecon v1.44.0"}),
+    request(status="in_container", upstream=UPSTREAM,
+            delivery={"released": "EICrecon v1.44.0", "in_container": "26.12.0-stable"}),
+    request(status="in_container", upstream=UPSTREAM, home="container", delivery={"in_container": "26.12.0-stable"}),
+    request(status="in_campaign", upstream=UPSTREAM,
+            delivery={"released": "EICrecon v1.44.0", "in_container": "26.12.0-stable", "in_campaign": "26.12.0"}),
+    request(status="in_campaign", upstream=UPSTREAM, home="campaign", delivery={"in_campaign": "26.12.0"}),
     request(status="declined", upstream=UPSTREAM, notes="out of scope for the reconstruction"),
     request(status="withdrawn", notes="the plan no longer needs it"),
     request(home="other", notes="belongs in the algorithms library"),
@@ -210,8 +217,23 @@ def test_wellformed_requests_are_accepted(root, entry):
     (request(upstream="see the tracker"), "does not match"),
     (request(upstream=UPSTREAM), "should not be valid"),                    # proposed: nothing is filed yet
     (request(status="requested"), "'upstream' is a required property"),
-    (request(status="delivered", upstream=UPSTREAM), "'delivered_in' is a required property"),
-    (request(status="accepted", upstream=UPSTREAM, delivered_in="v1"), "should not be valid"),
+    (request(status="delivered", upstream=UPSTREAM), "is not one of"),
+    (request(status="released", upstream=UPSTREAM), "'delivery' is a required property"),
+    (request(status="accepted", upstream=UPSTREAM, delivery={"released": "v1"}), "should not be valid"),
+    (request(status="released", upstream=UPSTREAM, delivery={"in_container": "26.12.0-stable"}),
+     "'released' is a required property"),
+    (request(status="released", upstream=UPSTREAM, delivery={"released": "v1", "in_container": "26.12.0-stable"}),
+     "should not be valid"),
+    (request(status="in_container", upstream=UPSTREAM, delivery={"released": "v1"}),
+     "'in_container' is a required property"),
+    (request(status="in_container", upstream=UPSTREAM, delivery={"in_container": "26.12.0-stable", "in_campaign": "1"}),
+     "should not be valid"),
+    (request(status="in_campaign", upstream=UPSTREAM, delivery={"in_container": "26.12.0-stable"}),
+     "'in_campaign' is a required property"),
+    (request(status="in_container", upstream=UPSTREAM, delivery={"in_container": "latest"}), "does not match"),
+    (request(status="accepted", upstream=UPSTREAM, provides={}), "should be non-empty"),
+    (request(status="accepted", upstream=UPSTREAM, provides={"version": "v1.44.0"}), "does not match"),
+    (request(status="accepted", upstream=UPSTREAM, provides={"collections": ["two words"]}), "does not match"),
     (request(status="declined", upstream=UPSTREAM), "'notes' is a required property"),
     (request(status="withdrawn"), "'notes' is a required property"),
 ])
@@ -238,3 +260,120 @@ def test_the_register_must_exist_and_parse(root):
     assert "not valid YAML" in "\n".join(check_plans.run(root))
     path.unlink()
     assert "StackRequests/requests.yaml: missing" in check_plans.run(root)
+
+
+# --- a plan's stack block: the pre-registered transition of a stand-in ---------------------------
+
+def transition(**changes) -> dict:
+    entry = {
+        "request": "electron-finder",
+        "targets": ["T1.1"],
+        "source": "stand_in",
+        "transition": "replace",
+        "replacement": {"description": "The reconstruction's finder.", "collections": ["ScatteredElectrons"]},
+        "cross_check": False,
+        "equivalence": [{"quantity": "finder_disagreement", "relation": "<=", "value": 0.0}],
+    }
+    entry.update(changes)
+    return entry
+
+
+IN_CONTAINER = {"status": "in_container", "upstream": UPSTREAM,
+                "delivery": {"released": "EICrecon v1.44.0", "in_container": "26.12.0-stable"}}
+IN_CAMPAIGN = {"status": "in_campaign", "upstream": UPSTREAM,
+               "delivery": {"released": "EICrecon v1.44.0", "in_container": "26.12.0-stable", "in_campaign": "26.12.0"}}
+
+
+def stack_errors(root: pathlib.Path, entry: dict | None, register: dict | None = None, mutate=None) -> str:
+    """The errors after the exemplar gains this stack entry, its README names the equivalence
+    quantity, and the register holds `electron-finder` with the given changes."""
+    readme = root / EXEMPLAR / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8") + "\n`finder_disagreement` is defined here.\n",
+                      encoding="utf-8")
+    path = root / "StackRequests" / "requests.yaml"
+    path.write_text(yaml.safe_dump({"schema_version": 1, "requests": [request(**(register or {}))]}),
+                    encoding="utf-8")
+
+    def change(data):
+        if entry is not None:
+            data["stack"] = [entry]
+        if mutate is not None:
+            mutate(data)
+    return errors_after(root, change)
+
+
+def test_a_preregistered_transition_is_accepted(root):
+    assert stack_errors(root, transition()) == ""
+
+
+@pytest.mark.parametrize("entry, register, fragment", [
+    (transition(source="stand_in", cross_check=True), None, "False was expected"),
+    (transition(transition="keep", source="in_workflow"), IN_CONTAINER, "'stand_in' was expected"),
+    (transition(equivalence=[]), None, "should be non-empty"),
+    (transition(replacement={"collections": ["ScatteredElectrons"]}), None, "'description' is a required property"),
+    (transition(source="upstream"), None, "is not one of"),
+    (transition(request="another-request"), None, "stack request another-request is not in StackRequests/requests.yaml"),
+    (transition(targets=["T9.9"]), None, "stack request electron-finder names unknown target T9.9"),
+    (transition(source="in_workflow"), None, "source is in_workflow, but the register records the request as proposed"),
+    (transition(source="campaign"), IN_CONTAINER, "source is campaign, but the register records the request as in_container"),
+    (transition(transition="keep", cross_check=True), None, "cross_check needs the stack's version"),
+    (transition(source="in_workflow"), IN_CONTAINER, "the plan pins a container older than 26.12.0-stable"),
+    (transition(source="campaign"), IN_CAMPAIGN, "no dataset of the plan is from campaign 26.12.0 or later"),
+])
+def test_a_transition_that_the_plan_or_the_register_does_not_support_is_rejected(root, entry, register, fragment):
+    assert fragment in stack_errors(root, entry, register)
+
+
+def test_a_request_lists_the_plans_that_preregister_its_transition():
+    entry = {"request": "electron-finder", "targets": ["T1.1"], "source": "stand_in", "cross_check": False}
+    register = {"electron-finder": request(plans=["Inclusive/AnotherPlan"])}
+    assert check_plans.check_stack({"stack": [entry]}, ["T1.1"], register, "Inclusive/ThisPlan") == [
+        "stack request electron-finder does not list this plan in StackRequests/requests.yaml"
+    ]
+    register = {"electron-finder": request(plans=["Inclusive/ThisPlan"])}
+    assert check_plans.check_stack({"stack": [entry]}, ["T1.1"], register, "Inclusive/ThisPlan") == []
+
+
+def test_a_malformed_register_is_reported_once_and_not_per_plan(root):
+    out = stack_errors(root, transition(), {"plans": ["Inclusive/NoSuchPlan"]})
+    assert out == ("StackRequests/requests.yaml: request electron-finder names the plan "
+                   "Inclusive/NoSuchPlan, which does not exist")
+
+
+def with_container(tag: str):
+    return lambda data: data["environment"]["container"].update(tag=tag)
+
+
+def with_campaign(tag: str):
+    def move(data):
+        for dataset in data["datasets"]:
+            dataset["identifier"] = dataset["identifier"].replace("/RECO/26.07.1/", f"/RECO/{tag}/")
+    return move
+
+
+def test_the_stacks_version_runs_once_the_plan_pins_what_carries_it(root):
+    assert stack_errors(root, transition(source="in_workflow", cross_check=True), IN_CONTAINER,
+                        with_container("26.12.0-stable")) == ""
+    assert stack_errors(root, transition(transition="keep", cross_check=True), IN_CAMPAIGN,
+                        with_container("27.01.0-stable")) == ""
+    assert stack_errors(root, transition(source="campaign"), IN_CAMPAIGN, with_campaign("27.01.0")) == ""
+
+
+def test_an_equivalence_quantity_is_defined_once_and_in_the_readme(root):
+    out = stack_errors(root, transition(equivalence=[{"quantity": "undefined_quantity", "relation": "<=", "value": 0}]))
+    assert "equivalence quantity `undefined_quantity` is not defined in the README" in out
+
+    def reuse(data):
+        taken = next(c["quantity"] for target in data["targets"] for c in target.get("acceptance", []))
+        data["stack"][0]["equivalence"][0]["quantity"] = taken
+    assert "duplicate acceptance or equivalence quantity" in stack_errors(root, transition(), None, reuse)
+
+
+def test_a_request_appears_once_in_a_plan(root):
+    out = stack_errors(root, None, None, lambda data: data.update(stack=[transition(), transition()]))
+    assert "stack request electron-finder appears more than once" in out
+
+
+def test_the_registers_status_is_its_furthest_stage(root):
+    out = requests_errors(root, request(status="released", upstream=UPSTREAM, delivery={"released": "v1"}))
+    assert out == ""

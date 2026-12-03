@@ -16,7 +16,9 @@ with a `README.md`, and a *plan* is a subdirectory of an area holding a `README.
 
 It checks the register of stack requests, `StackRequests/requests.yaml`, against
 `schema/stack-requests.schema.json`: its entries are ordered by a unique `id`, and every plan an
-entry names exists.
+entry names exists. A plan's `stack` block is checked against the register: each entry names a
+request that lists the plan, and runs the stack's version only where the register records that
+the pinned container or campaign carries it.
 
 It also checks the lists derived from the tree: the plan list in the root `README.md` (between
 the `plans:begin` / `plans:end` markers) and the `plan` dropdown of the issue templates. GitHub
@@ -48,6 +50,11 @@ STACK_REQUESTS_SCHEMA = "schema/stack-requests.schema.json"
 HEADING_PREFIX = "# Analysis plan: "
 
 _TARGET_TOKEN = re.compile(r"\bT[0-9]+\.[0-9]+\b")
+_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*")
+# The campaign tag of a dataset identifier: `…/RECO/26.07.1/…` or `…/FULL/26.07.1/…`.
+_CAMPAIGN = re.compile(r"/(?:RECO|FULL)/([0-9]+(?:\.[0-9]+)*)/")
+# The delivery stages of a stack request, in the order they are reached.
+STAGES = ("released", "in_container", "in_campaign")
 # The `plan` dropdown's options: the run of `        - Name` lines after `options:` under
 # `id: plan`. The `(?!^  - )` bound keeps the search inside that one form field.
 _OPTIONS_BLOCK = re.compile(
@@ -127,9 +134,79 @@ def _duplicates(items: list[str]) -> list[str]:
     return dup
 
 
-def check_plan(plan: Plan, known_targets: dict[str, set[str]]) -> list[str]:
+def version(text: object) -> tuple[int, ...] | None:
+    """The leading dotted number of a tag (`26.12.0-stable` -> (26, 12, 0)), or None."""
+    match = _VERSION.match(text) if isinstance(text, str) else None
+    return tuple(int(part) for part in match.group().split(".")) if match else None
+
+
+def check_stack(data: dict, target_ids: list[str], requests: dict[str, dict] | None, path_id: str) -> list[str]:
+    """A plan's `stack` block against its own targets and pins, and against the register.
+
+    The block pre-registers how each analysis-level stand-in gives way to the stack. What it says
+    the targets run must be something the register records as delivered, in a container or a
+    campaign the plan pins. `requests` is None when the register itself is malformed; its errors
+    are reported once, there, and nothing here is checked against it."""
+    errors = []
+    entries = [entry for entry in data.get("stack", []) if isinstance(entry, dict)]
+    for dup in _duplicates([entry.get("request") for entry in entries if isinstance(entry.get("request"), str)]):
+        errors.append(f"stack request {dup} appears more than once")
+    container = version(data.get("environment", {}).get("container", {}).get("tag"))
+    campaigns = [
+        version(match.group(1))
+        for dataset in data.get("datasets", [])
+        if isinstance(dataset, dict) and isinstance(dataset.get("identifier"), str)
+        for match in _CAMPAIGN.finditer(dataset["identifier"])
+    ]
+    for entry in entries:
+        name = entry.get("request")
+        for target in entry.get("targets", []):
+            if target not in target_ids:
+                errors.append(f"stack request {name} names unknown target {target}")
+        if requests is None:
+            continue
+        request = requests.get(name)
+        if request is None:
+            errors.append(f"stack request {name} is not in {STACK_REQUESTS}")
+            continue
+        if path_id not in request.get("plans", []):
+            errors.append(f"stack request {name} does not list this plan in {STACK_REQUESTS}")
+        status, delivery = request.get("status"), request.get("delivery", {})
+        reached = STAGES.index(status) if status in STAGES else -1
+        source = entry.get("source")
+        needed = {"in_workflow": "in_container", "campaign": "in_campaign"}.get(source)
+        if needed is not None and reached < STAGES.index(needed):
+            errors.append(
+                f"stack request {name}: source is {source}, but the register records the request as "
+                f"{status}, not yet {needed}"
+            )
+            continue
+        if entry.get("cross_check") is True and reached < STAGES.index("in_container"):
+            errors.append(
+                f"stack request {name}: cross_check needs the stack's version, but the register records "
+                f"the request as {status}"
+            )
+            continue
+        runs_stack = source in ("in_workflow", "campaign") or entry.get("cross_check") is True
+        carried = version(delivery.get("in_container"))
+        if runs_stack and source != "campaign" and carried and container and container < carried:
+            errors.append(
+                f"stack request {name}: the plan pins a container older than "
+                f"{delivery['in_container']}, the first that carries the capability"
+            )
+        carried = version(delivery.get("in_campaign"))
+        if source == "campaign" and carried and not any(tag and tag >= carried for tag in campaigns):
+            errors.append(
+                f"stack request {name}: no dataset of the plan is from campaign "
+                f"{delivery['in_campaign']} or later, the first that carries the capability"
+            )
+    return errors
+
+
+def check_plan(plan: Plan, known_targets: dict[str, set[str]], requests: dict[str, dict] | None) -> list[str]:
     """Cross-checks that the schema cannot express. `known_targets` maps every plan id (active
-    or completed) to its target ids, for resolving cross-plan dependencies."""
+    or completed) to its target ids, for resolving cross-plan dependencies; `requests` is the
+    register of stack requests by id."""
     data, where = plan.data, plan.relative
     if data is None:
         return []
@@ -159,8 +236,17 @@ def check_plan(plan: Plan, known_targets: dict[str, set[str]]) -> list[str]:
         for a in t.get("acceptance", [])
         if isinstance(a, dict) and isinstance(a.get("quantity"), str)
     ]
-    for dup in _duplicates(quantities):
-        err(f"duplicate acceptance quantity {dup}")
+    equivalences = [
+        c.get("quantity")
+        for s in data.get("stack", [])
+        if isinstance(s, dict)
+        for c in s.get("equivalence", [])
+        if isinstance(c, dict) and isinstance(c.get("quantity"), str)
+    ]
+    for dup in _duplicates(quantities + equivalences):
+        err(f"duplicate acceptance or equivalence quantity {dup}")
+    for message in check_stack(data, target_ids, requests, plan.path_id):
+        err(message)
     for key_list, what in (
         ([d.get("key") for d in data.get("datasets", []) if isinstance(d, dict)], "dataset"),
         ([a.get("key") for a in data.get("assumptions", []) if isinstance(a, dict)], "assumption"),
@@ -217,6 +303,9 @@ def check_plan(plan: Plan, known_targets: dict[str, set[str]]) -> list[str]:
         for name in quantities:
             if f"`{name}`" not in text:
                 err(f"acceptance quantity `{name}` is not defined in the README")
+        for name in equivalences:
+            if f"`{name}`" not in text:
+                err(f"equivalence quantity `{name}` is not defined in the README")
     return errors
 
 
@@ -281,20 +370,27 @@ def sync_dropdowns(root: pathlib.Path, plans: list[Plan], fix: bool) -> list[str
     return errors
 
 
-def check_stack_requests(root: pathlib.Path, plan_ids: set[str]) -> list[str]:
-    """The register of stack requests is well-formed, ordered by unique id, and names real plans."""
+def check_stack_requests(root: pathlib.Path, plan_ids: set[str]) -> tuple[dict[str, dict] | None, list[str]]:
+    """The register of stack requests is well-formed, ordered by unique id, and names real plans.
+
+    Returns the requests by id, or None when the register is malformed, and the errors."""
+    requests, errors = _stack_requests(root, plan_ids)
+    return (None if errors else {request["id"]: request for request in requests}), errors
+
+
+def _stack_requests(root: pathlib.Path, plan_ids: set[str]) -> tuple[list[dict], list[str]]:
     path = root / STACK_REQUESTS
     if not path.is_file():
-        return [f"{STACK_REQUESTS}: missing"]
+        return [], [f"{STACK_REQUESTS}: missing"]
     schema = json.loads((root / STACK_REQUESTS_SCHEMA).read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator.check_schema(schema)
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
-        return [f"{STACK_REQUESTS}: not valid YAML: {exc}"]
+        return [], [f"{STACK_REQUESTS}: not valid YAML: {exc}"]
     found = sorted(jsonschema.Draft202012Validator(schema).iter_errors(data), key=lambda e: list(e.absolute_path))
     if found:
-        return [
+        return [], [
             f"{STACK_REQUESTS}: {'/'.join(str(part) for part in err.absolute_path) or '(top level)'}: {err.message}"
             for err in found
         ]
@@ -308,7 +404,14 @@ def check_stack_requests(root: pathlib.Path, plan_ids: set[str]) -> list[str]:
         for plan in request["plans"]:
             if plan not in plan_ids:
                 errors.append(f"{STACK_REQUESTS}: request {request['id']} names the plan {plan}, which does not exist")
-    return errors
+        delivery = request.get("delivery", {})
+        reached = [stage for stage in STAGES if stage in delivery]
+        if request["status"] in STAGES and reached and reached[-1] != request["status"]:
+            errors.append(
+                f"{STACK_REQUESTS}: request {request['id']} has status {request['status']}, "
+                f"but its delivery reaches {reached[-1]}"
+            )
+    return data["requests"], errors
 
 
 def run(root: pathlib.Path, fix: bool = False) -> list[str]:
@@ -333,8 +436,10 @@ def run(root: pathlib.Path, fix: bool = False) -> list[str]:
         for p in active + completed
         if p.data is not None
     }
+    requests, request_errors = check_stack_requests(root, {p.path_id for p in active + completed})
     for plan in active + completed:
-        errors += check_plan(plan, known)
+        errors += check_plan(plan, known, requests)
+    errors += request_errors
 
     template = root / "Template" / "analysis.yaml"
     if template.is_file():
@@ -346,7 +451,6 @@ def run(root: pathlib.Path, fix: bool = False) -> list[str]:
             for err in validator.iter_errors(data):
                 errors.append(f"Template/analysis.yaml: {err.message}")
 
-    errors += check_stack_requests(root, {p.path_id for p in active + completed})
     errors += sync_readme(root, active, fix)
     errors += sync_dropdowns(root, active, fix)
     return errors

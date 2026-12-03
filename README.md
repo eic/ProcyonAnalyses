@@ -194,7 +194,7 @@ something that already exists, so check all of them before declaring a gap.
 | **Procyon** | The analyses already implemented, and the shared library they use. | Its own history. |
 | **EpsilonEridani** | Formal definitions of the theoretical quantities an analysis measures. | Commit. |
 
-Three rules govern how a plan relates to the software it builds on:
+These rules govern how a plan relates to the software it builds on:
 
 - **Use the stack's vocabulary and its implementations.** Where EICrecon already reconstructs a
   quantity, the plan consumes it and names the collection, rather than specifying a private
@@ -218,6 +218,40 @@ Three rules govern how a plan relates to the software it builds on:
   a plan until the capability is delivered; then the plan is amended to pin and consume it, and
   the analysis-level version is deleted.
 
+- **Fix the transition before the replacement exists.** A plan whose targets rest on a stand-in
+  says so in the `stack` block of `analysis.yaml`, and says now how the stand-in will give way:
+
+  ```yaml
+  stack:
+    - request: truth-lepton-line           # the entry in StackRequests/requests.yaml
+      targets: [T1.1, T1.3]                # the targets that use the capability
+      source: stand_in                     # what they run at this commit
+      transition: replace                  # replace, or keep
+      replacement:
+        description: The scattered lepton and the Born-level kinematics from the truth lepton line.
+        collections: [InclusiveKinematicsTruthBorn]
+      cross_check: false
+      equivalence:
+        - {quantity: lepton_line_x_disagreement, relation: "<=", value: 1.0e-6}
+  ```
+
+  | Key | Meaning |
+  | --- | --- |
+  | `source` | `stand_in`: the analysis-level code. `in_workflow`: the stack's implementation, run by the workflow from the pinned container on the plan's inputs. `campaign`: read from the campaign's output. |
+  | `transition` | `replace`: the stack's version becomes the source and the stand-in is deleted. `keep`: the stand-in stays the source for good, because the stack's version does not read the input the target needs (a generator-level target on generator files, where the reconstruction never runs), and the stack's version serves as a cross-check only. |
+  | `replacement` | What the stack provides, in its own names. |
+  | `cross_check` | `true` while both versions run on the same events and are compared. |
+  | `equivalence` | The criteria of that comparison, in the form of acceptance criteria; the README defines each quantity. They are evaluated on every sample, the CI sample included, whenever `cross_check` is `true`. |
+
+  The usual course of a `replace` transition is four amendments, each an ordinary pull request,
+  each allowed only once the register records the stage and the plan pins what carries it:
+  `source: stand_in`; then `in_workflow` with `cross_check: true`, where the equivalence has to
+  hold; then `cross_check: false`, which deletes the stand-in; then `campaign`, which deletes the
+  rule that ran the reconstruction. Steps may be skipped, but a stand-in is never dropped without
+  one amendment in which the cross-check ran. The equivalence criteria are written with the first
+  of these, before anyone has seen the stack's version: loosening one afterwards is changing a
+  choice after seeing the result, and needs the same justification as any other such change.
+
 ### Porting existing work
 
 - **Specify the analysis, not your existing code.** A plan may direct a greenfield analysis or
@@ -235,9 +269,9 @@ member of the `@eic/procyon-analysis-reviewers` team (the code owners for plan c
 register of stack requests stay with the core `@eic/procyon-humans` team.
 
 The `build` check validates every `analysis.yaml` against the schema, checks that each plan's
-`README.md` and `analysis.yaml` name the same targets, validates the register of stack requests,
-and checks that the generated lists (the plan list above and the issue-template dropdowns) are
-current. Run it locally with:
+`README.md` and `analysis.yaml` name the same targets, validates the register of stack requests
+and each plan's `stack` block against it, and checks that the generated lists (the plan list
+above and the issue-template dropdowns) are current. Run it locally with:
 
 ```bash
 python3 -m pip install pyyaml jsonschema

@@ -46,7 +46,8 @@ check.
 | `status` | See below. |
 | `plans` | The plans that need the capability, by `id`. |
 | `upstream` | The URL of the upstream issue, pull request or production request. |
-| `delivered_in` | For a delivered request: the upstream release that carries the capability, and the container or campaign tag through which a plan can pin it. |
+| `provides` | What shows that the capability has arrived, in a form a machine can look for: `version`, the first release of the home project that carries it, and `collections`, the output collections that carry it, as the reconstruction names them. Optional, and filled in as it becomes known. |
+| `delivery` | Where each delivery stage was reached: `released`, `in_container`, `in_campaign`. |
 | `notes` | Anything a later reader needs: why a request was declined or withdrawn, how the delivered interface differs from the one asked for. |
 
 ### Status
@@ -56,15 +57,59 @@ check.
 | `proposed` | The maintainers agree the gap is real and worth asking for. Nothing has been filed. | no `upstream` |
 | `requested` | A human has filed it upstream. | `upstream` |
 | `accepted` | The upstream project has agreed to provide it, or is working on it. | `upstream` |
-| `delivered` | A release carries it. | `upstream`, `delivered_in` |
+| `released` | A release of the home project carries it. | `delivery.released` |
+| `in_container` | A container image carries that release. A workflow can run the stack's version itself. | `delivery.in_container` |
+| `in_campaign` | A simulation campaign was produced with it. A workflow can read it from the campaign's output. | `delivery.in_campaign` |
 | `declined` | The upstream project will not provide it. The analysis-level implementation stays. | `upstream`, `notes` |
 | `withdrawn` | Procyon no longer asks: the need went away, or the gap turned out not to be one. | `notes` |
 
-A delivered request changes no analysis by itself. Each plan in `plans` is amended, by the usual
-pull request, to pin a container or campaign that carries the capability and to consume it by
-name. Once the code repo's `plans.lock` reaches that commit, the analysis-level stand-in is a
-duplicate of the stack, which review does not accept: the pull request that moves the pin deletes
-it, and removes its declaration from `procyon/stack_gaps.yaml`.
+### Delivery comes in stages
+
+A capability does not arrive all at once. A reconstruction algorithm is first merged and released,
+then built into a container, and only later run over a campaign; months can separate the three.
+The status is the furthest stage reached, and `delivery` records each one:
+
+```yaml
+- id: truth-lepton-line
+  title: Scattered lepton and radiated photons found by following the generator's lepton line
+  home: EICrecon
+  status: in_container
+  plans: [Inclusive/NeutralCurrentReducedCrossSection]
+  upstream: https://github.com/eic/EICrecon/pull/3101
+  provides:
+    version: "1.44.0"
+    collections: [InclusiveKinematicsTruthBorn, ScatteredElectronTruthDressed]
+  delivery:
+    released: EICrecon v1.44.0
+    in_container: 26.12.0-stable
+```
+
+A stage that does not apply is left out: a tool added to the container has no `released` stage
+here, and a sample has only `in_campaign`.
+
+The code repo's weekly `stack` job compares the register with what it finds — the upstream pull
+request merged and released, the newest container, the newest campaign — and fails when the
+register is behind, naming the evidence. It changes nothing: a human reads the evidence and
+moves the entry.
+
+### What each stage allows a plan
+
+A delivery stage changes no analysis by itself. A plan says, in its `stack` block, what its
+targets run; the stage only limits what the plan may say.
+
+| Register status | A plan's `stack` entry may have |
+| --- | --- |
+| up to `released` | `source: stand_in` |
+| `in_container` | also `source: in_workflow`, or `cross_check: true`, once the plan pins that container |
+| `in_campaign` | also `source: campaign`, once the plan's datasets are from that campaign |
+
+So a delivered capability is adopted by amending each plan in `plans`, by the usual pull request:
+move the pin, then change `source`. The transition itself, and the criterion the stack's version
+must meet against the stand-in, were written into the plan before the stack's version existed
+(see **The stack** in the [README](../README.md#the-stack)). Once the code repo's `plans.lock`
+reaches a plan that no longer runs the stand-in, the stand-in is a duplicate of the stack: the
+pull request that moves the pin deletes it, and removes its declaration from
+`procyon/stack_gaps.yaml`. The code repo's layout check enforces that.
 
 ## Adding or changing an entry
 

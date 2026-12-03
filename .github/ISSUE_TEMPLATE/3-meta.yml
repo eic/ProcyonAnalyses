@@ -1,0 +1,12 @@
+name: Meta (how this repository operates)
+description: Report a problem with the process, the checks, the schema or the conventions, rather than with one plan.
+title: "[Meta]: "
+labels: ["meta"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: What happens now, and what you think should happen instead.
+    validations:
+      required: true

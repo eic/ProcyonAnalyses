@@ -1,0 +1,10 @@
+# Plan content is reviewed by the procyon-analysis-reviewers team: an approving review from a
+# member (plus the `build` check) makes a PR mergeable. Infrastructure stays with the
+# procyon-humans team. Last-match-wins.
+
+*                     @eic/procyon-analysis-reviewers
+
+# Infrastructure stays human-governed (the more trusted core team):
+/.github/             @eic/procyon-humans
+/schema/              @eic/procyon-humans
+/CONVENTIONS.md       @eic/procyon-humans

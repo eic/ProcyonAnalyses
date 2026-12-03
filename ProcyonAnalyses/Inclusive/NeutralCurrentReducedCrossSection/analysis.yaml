@@ -1,0 +1,297 @@
+# The pins and numbers of this plan. README.md beside this file defines what every key means.
+schema_version: 1
+id: Inclusive/NeutralCurrentReducedCrossSection
+title: The inclusive neutral-current reduced cross section in e p scattering at 10 × 100 GeV
+status: draft
+tiers: [generator, simulation]
+result_kind: projection
+
+environment:
+  container:
+    image: ghcr.io/eic/eic_xl
+    tag: 26.11.0-stable
+    digest: sha256:37e7fb527c8b3421bf2d353f4fc3146b1efb07a3a07ebd01bbced8417d29add3
+
+datasets:
+  - key: reco_q2_1
+    tier: simulation
+    kind: rucio
+    identifier: epic:/RECO/26.07.1/epic_craterlake/DIS/NC/10x100/minQ2=1
+    role: reconstructed signal sample
+    parameters: {q2_min: 1}
+  - key: reco_q2_10
+    tier: simulation
+    kind: rucio
+    identifier: epic:/RECO/26.07.1/epic_craterlake/DIS/NC/10x100/minQ2=10
+    role: reconstructed signal sample
+    parameters: {q2_min: 10}
+  - key: reco_q2_100
+    tier: simulation
+    kind: rucio
+    identifier: epic:/RECO/26.07.1/epic_craterlake/DIS/NC/10x100/minQ2=100
+    role: reconstructed signal sample
+    parameters: {q2_min: 100}
+  - key: reco_q2_1000
+    tier: simulation
+    kind: rucio
+    identifier: epic:/RECO/26.07.1/epic_craterlake/DIS/NC/10x100/minQ2=1000
+    role: reconstructed signal sample
+    parameters: {q2_min: 1000}
+  - key: evgen_q2_1
+    tier: generator
+    kind: xrootd
+    identifier: EPIC/EVGEN/DIS/NC/10x100/minQ2=1
+    role: generator-level signal sample
+    parameters: {q2_min: 1}
+  - key: evgen_q2_10
+    tier: generator
+    kind: xrootd
+    identifier: EPIC/EVGEN/DIS/NC/10x100/minQ2=10
+    role: generator-level signal sample
+    parameters: {q2_min: 10}
+  - key: evgen_q2_100
+    tier: generator
+    kind: xrootd
+    identifier: EPIC/EVGEN/DIS/NC/10x100/minQ2=100
+    role: generator-level signal sample
+    parameters: {q2_min: 100}
+  - key: evgen_q2_1000
+    tier: generator
+    kind: xrootd
+    identifier: EPIC/EVGEN/DIS/NC/10x100/minQ2=1000
+    role: generator-level signal sample
+    parameters: {q2_min: 1000}
+
+external_inputs:
+  - key: alpha_inverse
+    value: 137.035999084
+    unit: ""
+    source: "Review of Particle Physics, Phys. Rev. D 110 (2024) 030001, physical constants"
+  - key: hbarc_squared
+    value: 0.3893793721
+    unit: "GeV^2 mb"
+    source: "Review of Particle Physics, Phys. Rev. D 110 (2024) 030001, physical constants"
+  - key: electron_mass
+    value: 0.00051099895
+    unit: GeV
+    source: "Review of Particle Physics, Phys. Rev. D 110 (2024) 030001, physical constants"
+  - key: proton_mass
+    value: 0.93827208816
+    unit: GeV
+    source: "Review of Particle Physics, Phys. Rev. D 110 (2024) 030001, physical constants"
+
+parameters:
+  beam:
+    lepton: electron
+    hadron: proton
+    lepton_energy: 10.0      # GeV
+    hadron_energy: 100.0     # GeV
+    crossing_angle: 0.025    # rad
+  grid:
+    x: {low: 1.0e-5, high: 1.0, bins_per_decade: 5}
+    Q2: {low: 1.0, high: 1.0e+4, bins_per_decade: 5}   # GeV^2
+  methods: [electron, esigma, sigma, da, jb]
+  result_bins:
+    q2_guard_cells: 2
+    y_centre_min: 0.01
+    y_centre_max: 0.95
+    purity_min: 0.3
+    stability_min: 0.3
+    simulated_events_min: 100
+  reproduction_tolerance: 1.0e-3
+  resolution_interval: 0.6827
+  stress_reweight: {exponent: 0.1, x_ref: 0.01}
+
+assumptions:
+  - key: integrated_luminosity
+    value: 10.0
+    unit: "fb^-1"
+    description: Integrated luminosity for which statistical uncertainties are projected.
+  - key: electron_energy_scale
+    value: 0.5
+    unit: "%"
+    description: Assumed relative uncertainty of the energy of the scattered-electron candidate.
+  - key: electron_polar_angle
+    value: 1.0
+    unit: mrad
+    description: Assumed uncertainty of the polar angle of the scattered-electron candidate.
+  - key: hadronic_energy_scale
+    value: 2.0
+    unit: "%"
+    description: Assumed relative uncertainty of the energy of every particle of the hadronic final state.
+  - key: luminosity_normalisation
+    value: 1.0
+    unit: "%"
+    description: Assumed relative uncertainty of the integrated luminosity.
+
+systematics:
+  - key: electron_energy_scale
+    size_from_assumption: electron_energy_scale
+    evaluation: Scale the energy of the scattered-electron candidate up and down and recompute the kinematics of all five methods with the implementation of T2.1.
+    correlated: true
+  - key: electron_polar_angle
+    size_from_assumption: electron_polar_angle
+    evaluation: Shift the polar angle of the scattered-electron candidate up and down and recompute the kinematics of all five methods with the implementation of T2.1.
+    correlated: true
+  - key: hadronic_energy_scale
+    size_from_assumption: hadronic_energy_scale
+    evaluation: Scale the energy of every particle of the hadronic final state up and down and recompute the kinematics of all five methods with the implementation of T2.1.
+    correlated: true
+  - key: luminosity
+    size_from_assumption: luminosity_normalisation
+    evaluation: The same relative shift in every result bin, up and down.
+    correlated: true
+  - key: model_dependence
+    size_from_target: T4.3
+    evaluation: The bias of T4.3 in each result bin, taken with both signs.
+    correlated: true
+  - key: simulation_statistics
+    size_from_target: T4.1
+    evaluation: The relative simulation-statistical uncertainty of the correction factor of each result bin, taken with both signs.
+    correlated: false
+
+targets:
+  - id: T0.1
+    title: Truth-level kinematics from the event record
+    tier: generator
+    deliverables:
+      - {id: truth_event_counts, kind: table}
+    acceptance:
+      - {quantity: min_true_q2_over_threshold, relation: ">=", value: 0.9999}
+  - id: T0.2
+    title: Absence of radiation from the lepton line
+    tier: generator
+    depends_on: [T0.1]
+    deliverables:
+      - {id: lepton_line_radiation, kind: table}
+    acceptance:
+      - {quantity: lepton_line_photon_fraction, relation: "==", value: 0}
+  - id: T0.3
+    title: Sample cross sections, weights, and the slice combination
+    tier: generator
+    depends_on: [T0.1]
+    deliverables:
+      - {id: slice_weights, kind: table}
+    acceptance:
+      - {quantity: slice_overlap_min_p_value, relation: ">=", value: 0.01}
+  - id: T0.4
+    title: The truth-level cross section on the grid
+    tier: generator
+    depends_on: [T0.3]
+    deliverables:
+      - {id: truth_cross_section, kind: table}
+    acceptance:
+      - {quantity: total_cross_section_pull, relation: "<=", value: 3}
+  - id: T1.1
+    title: The truth level of the simulated events
+    tier: simulation
+    depends_on: [T0.4]
+    deliverables:
+      - {id: simulated_truth_comparison, kind: table}
+    acceptance:
+      - {quantity: simulated_truth_p_value, relation: ">=", value: 0.01}
+  - id: T1.2
+    title: Efficiency of electron identification
+    tier: simulation
+    depends_on: [T1.1]
+    deliverables:
+      - {id: electron_efficiency, kind: table}
+  - id: T1.3
+    title: Misidentification
+    tier: simulation
+    depends_on: [T1.1]
+    deliverables:
+      - {id: electron_misidentification, kind: table}
+  - id: T2.1
+    title: An analysis-level implementation of the five methods
+    tier: simulation
+    depends_on: [T1.1]
+    deliverables:
+      - {id: kinematics_reproduction, kind: table}
+    acceptance:
+      - {quantity: kinematics_reproduction_fraction, relation: ">=", value: 0.99}
+  - id: T2.2
+    title: Resolution
+    tier: simulation
+    depends_on: [T1.1]
+    deliverables:
+      - {id: kinematic_resolution, kind: table}
+  - id: T3.1
+    title: Response matrices
+    tier: simulation
+    depends_on: [T1.1]
+    deliverables:
+      - {id: response_matrix, kind: table}
+  - id: T3.2
+    title: Purity and stability
+    tier: simulation
+    depends_on: [T3.1]
+    deliverables:
+      - {id: purity_stability, kind: table}
+  - id: T3.3
+    title: The method map and the result bins
+    tier: simulation
+    depends_on: [T3.2]
+    deliverables:
+      - {id: result_bins, kind: table}
+    acceptance:
+      - {quantity: result_bin_count, relation: ">=", value: 1}
+      - {quantity: result_bin_min_purity_half_b, relation: ">=", value: 0.25}
+  - id: T4.1
+    title: Correction factors
+    tier: simulation
+    depends_on: [T3.3]
+    deliverables:
+      - {id: correction_factors, kind: table}
+  - id: T4.2
+    title: Closure
+    tier: simulation
+    depends_on: [T4.1]
+    deliverables:
+      - {id: closure, kind: table}
+    acceptance:
+      - {quantity: closure_p_value, relation: ">=", value: 0.01}
+  - id: T4.3
+    title: Dependence on the assumed cross section
+    tier: simulation
+    depends_on: [T4.1]
+    deliverables:
+      - {id: stress_test, kind: table}
+  - id: T5.1
+    title: Statistical projection
+    tier: simulation
+    depends_on: [T3.3]
+    deliverables:
+      - {id: statistical_projection, kind: table}
+  - id: T5.2
+    title: Systematic shifts
+    tier: simulation
+    depends_on: [T2.1, T4.1, T4.3]
+    deliverables:
+      - {id: systematic_shifts, kind: table}
+  - id: T5.3
+    title: The uncertainty summary
+    tier: simulation
+    depends_on: [T5.1, T5.2]
+    deliverables:
+      - {id: uncertainty_summary, kind: table}
+  - id: T6.1
+    title: The result table
+    tier: simulation
+    depends_on: [T0.4, T5.3]
+    deliverables:
+      - {id: reduced_cross_section, kind: table}
+  - id: T6.2
+    title: Figures
+    tier: simulation
+    depends_on: [T3.3, T5.3, T6.1]
+    deliverables:
+      - {id: figure_kinematic_coverage, kind: figure}
+      - {id: figure_reduced_cross_section, kind: figure}
+      - {id: figure_uncertainty_breakdown, kind: figure}
+  - id: T6.3
+    title: The analysis note
+    tier: simulation
+    depends_on: [T6.1, T6.2]
+    deliverables:
+      - {id: analysis_note, kind: document}

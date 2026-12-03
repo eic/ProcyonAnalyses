@@ -1,0 +1,40 @@
+name: Intention (take some targets of a plan)
+description: Register that you intend to work on some targets of an analysis plan, so others avoid them.
+title: "[Intention]: "
+labels: ["intention"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this to stake out one or more targets of a plan, so other contributors and worker
+        agents don't duplicate them. Keep the scope as specific as you reasonably can, and close
+        the issue when you are done or no longer working on it.
+  - type: dropdown
+    id: plan
+    attributes:
+      label: Analysis plan
+      description: Which plan does this intention sit in? Only active plans are open for implementation.
+      options:
+        - Inclusive/NeutralCurrentReducedCrossSection
+    validations:
+      required: true
+  - type: textarea
+    id: items
+    attributes:
+      label: Targets in scope
+      description: >
+        The target identifiers from the plan's `analysis.yaml` that you intend to work on. List
+        only what you're actually taking, so the rest stays open.
+      placeholder: |
+        e.g.
+        - T0.1
+        - T0.2
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else, e.g. dependencies, who is doing this, links to draft work.
+    validations:
+      required: false

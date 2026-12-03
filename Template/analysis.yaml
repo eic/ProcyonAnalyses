@@ -1,0 +1,60 @@
+# The pins and numbers of this plan. README.md beside this file defines what every key means.
+# Validated against schema/analysis.schema.json; run .github/scripts/check_plans.py.
+schema_version: 1
+id: Area/AnalysisName          # the plan's directory under ProcyonAnalyses/
+title: "The title, equal to the README heading after 'Analysis plan: '"
+status: draft                  # a human reviewer's approving pull request changes this to active
+tiers: [simulation]            # any of: generator, simulation, data
+result_kind: projection        # prediction | projection | measurement
+
+environment:
+  container:
+    image: ghcr.io/eic/eic_xl
+    tag: 00.00.0-stable        # for humans; the digest is the pin
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+datasets:
+  - key: sample_key
+    tier: simulation
+    kind: rucio                # rucio | xrootd | hepdata | doi | generated
+    identifier: epic:/RECO/<campaign>/<detector configuration>/<dataset path>
+    role: what the dataset is used for
+    parameters: {}             # numbers that characterise it and that the README refers to
+
+external_inputs:
+  - key: constant_key
+    value: 0.0
+    unit: ""
+    source: The publication and edition the value is taken from.
+
+parameters: {}                 # bin edges, cuts, thresholds, split rule
+
+assumptions:                   # a projection's assumed performance numbers
+  - key: integrated_luminosity
+    value: 10.0
+    unit: "fb^-1"
+    description: Integrated luminosity for which statistical uncertainties are projected.
+
+systematics:
+  - key: source_key
+    size_from_assumption: integrated_luminosity   # or size_from_target: T0.1
+    evaluation: How the source is propagated to the result.
+    correlated: true
+
+# Required when tiers contains data; delete otherwise.
+# blinding:
+#   hidden: What is not looked at before unblinding.
+#   allowed_before_unblinding: What may be looked at.
+#   unblinding_conditions:
+#     - A condition that must hold before unblinding.
+#   unblinded: false           # only a human reviewer's approving pull request sets this to true
+
+targets:
+  - id: T0.1
+    title: The title, equal to the README's
+    tier: simulation
+    depends_on: []             # "T0.1", or "Area/AnalysisName:T0.1" for another plan
+    deliverables:
+      - {id: deliverable_id, kind: table}        # table | figure | number | document
+    acceptance:
+      - {quantity: quantity_key, relation: ">=", value: 0.0}

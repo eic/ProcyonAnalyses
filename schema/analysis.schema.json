@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eic/ProcyonAnalyses/blob/main/schema/analysis.schema.json",
+  "title": "Procyon analysis plan (analysis.yaml)",
+  "description": "The machine-readable half of an analysis plan: its pins, its numbers, and its targets. The README.md beside it defines what every key means.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "status",
+    "tiers",
+    "result_kind",
+    "environment",
+    "datasets",
+    "targets"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": {
+      "description": "<Area>/<AnalysisName>, equal to the plan's directory under ProcyonAnalyses/.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*/[A-Z][A-Za-z0-9]*$"
+    },
+    "title": {
+      "description": "Equal to the README.md heading after 'Analysis plan: '.",
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "description": "draft: not yet approved by a human reviewer, not open for implementation. active: approved.",
+      "enum": ["draft", "active"]
+    },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/tier" }
+    },
+    "result_kind": {
+      "description": "prediction: of a pinned model (generator tier). projection: expected performance from simulation. measurement: from data.",
+      "enum": ["prediction", "projection", "measurement"]
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["container"],
+      "properties": {
+        "container": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["image", "tag", "digest"],
+          "properties": {
+            "image": { "type": "string", "minLength": 1 },
+            "tag": {
+              "description": "Human-readable release name. The digest, not the tag, is the pin.",
+              "type": "string",
+              "minLength": 1
+            },
+            "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+          }
+        }
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "tier", "kind", "identifier", "role"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "tier": { "$ref": "#/$defs/tier" },
+          "kind": {
+            "description": "rucio: a Rucio dataset identifier. xrootd: a path below EPIC/ on the campaign storage. hepdata: a HEPData record. doi: any other DOI-identified release. generated: produced inside the workflow from a pinned generator, card and seed.",
+            "enum": ["rucio", "xrootd", "hepdata", "doi", "generated"]
+          },
+          "identifier": {
+            "description": "Names one immutable set of files or one record version.",
+            "type": "string",
+            "minLength": 1
+          },
+          "role": { "type": "string", "minLength": 1 },
+          "parameters": {
+            "description": "Numbers that characterise the dataset and that the plan refers to.",
+            "type": "object"
+          }
+        }
+      }
+    },
+    "external_inputs": {
+      "description": "Numbers and tables taken from outside the datasets: physical constants, PDF sets, published values.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "source"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "value": { "type": ["number", "string"] },
+          "unit": { "type": "string" },
+          "source": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "parameters": {
+      "description": "The plan's own numbers: beam configuration, bin edges, cuts, thresholds, split rule. The README defines each key.",
+      "type": "object"
+    },
+    "assumptions": {
+      "description": "Assumed performance numbers of a projection. Each is an input, not a result, and is printed with every result that depends on it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "value", "unit", "description"],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "value": { "type": "number" },
+          "unit": { "type": "string" },
+          "description": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "systematics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "evaluation", "correlated"],
+        "oneOf": [{ "required": ["size_from_assumption"] }, { "required": ["size_from_target"] }],
+        "properties": {
+          "key": { "$ref": "#/$defs/key" },
+          "size_from_assumption": {
+            "description": "Key of the entry in assumptions that fixes the size of the variation.",
+            "$ref": "#/$defs/key"
+          },
+          "size_from_target": {
+            "description": "Identifier of the target whose deliverable determines the size.",
+            "$ref": "#/$defs/target_id"
+          },
+          "evaluation": {
+            "description": "How the source is propagated to the result.",
+            "type": "string",
+            "minLength": 1
+          },
+          "correlated": {
+            "description": "Whether the source is fully correlated across result bins.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "blinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hidden", "allowed_before_unblinding", "unblinding_conditions", "unblinded"],
+      "properties": {
+        "hidden": { "type": "string", "minLength": 1 },
+        "allowed_before_unblinding": { "type": "string", "minLength": 1 },
+        "unblinding_conditions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "unblinded": { "type": "boolean" }
+      }
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "tier", "deliverables"],
+        "properties": {
+          "id": { "$ref": "#/$defs/target_id" },
+          "title": { "type": "string", "minLength": 1 },
+          "tier": { "$ref": "#/$defs/tier" },
+          "depends_on": {
+            "description": "Targets this one rests on: 'Tn.m' in this plan, or '<Area>/<AnalysisName>:Tn.m' in another.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^([A-Z][A-Za-z0-9]*/[A-Z][A-Za-z0-9]*:)?T[0-9]+\\.[0-9]+$"
+            }
+          },
+          "deliverables": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "kind"],
+              "properties": {
+                "id": { "$ref": "#/$defs/key" },
+                "kind": { "enum": ["table", "figure", "number", "document"] }
+              }
+            }
+          },
+          "acceptance": {
+            "description": "Quantitative criteria, evaluated mechanically. The README defines each quantity.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["quantity", "relation", "value"],
+              "properties": {
+                "quantity": { "$ref": "#/$defs/key" },
+                "relation": { "enum": ["<", "<=", "==", ">=", ">"] },
+                "value": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["tiers"],
+        "properties": { "tiers": { "contains": { "const": "data" } } }
+      },
+      "then": { "required": ["blinding"] }
+    }
+  ],
+  "$defs": {
+    "tier": { "enum": ["generator", "simulation", "data"] },
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "target_id": { "type": "string", "pattern": "^T[0-9]+\\.[0-9]+$" }
+  }
+}

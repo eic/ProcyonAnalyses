@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the checker's dependencies
+        run: python3 -m pip install pyyaml jsonschema pytest
+      - name: Test the checker
+        run: python3 -m pytest -q .github/scripts
+      - name: Validate the plans and the generated lists
+        run: python3 .github/scripts/check_plans.py

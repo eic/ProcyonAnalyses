@@ -136,10 +136,15 @@ def test_missing_yaml_is_reported(root):
 
 
 def test_stale_lists_are_detected_and_fixed(root):
-    edit_yaml(root, lambda d: d.update(status="active"))
+    """Flipping the exemplar's status, whichever it is, makes the generated list stale."""
+    path = root / EXEMPLAR / "analysis.yaml"
+    before = yaml.safe_load(path.read_text(encoding="utf-8"))["status"]
+    after = "draft" if before == "active" else "active"
+    edit_yaml(root, lambda d: d.update(status=after))
     assert any("plan list is stale" in e for e in check_plans.run(root))
     assert check_plans.run(root, fix=True) == []
-    assert "— *draft*" not in (root / "README.md").read_text(encoding="utf-8")
+    listed_as_draft = "— *draft*" in (root / "README.md").read_text(encoding="utf-8")
+    assert listed_as_draft == (after == "draft")
     assert check_plans.run(root) == []
 
 

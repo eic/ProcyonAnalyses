@@ -16,8 +16,8 @@ truth-level cross section, and the plan asks for that correction to be derived o
 simulated sample and shown to close on the other.
 
 Every number this plan produces is a **projection from simulation**. None is a measurement. The
-simulated samples contain neutral-current deep-inelastic events only, without QED radiation, so
-the projection is for the non-radiative signal process and says nothing about backgrounds.
+simulated samples contain neutral-current deep-inelastic events only, so the projection is for
+the signal process as it was generated and says nothing about backgrounds.
 
 Keys written `like.this` are keys of [`analysis.yaml`](analysis.yaml), which carries every pin and
 every number; this document says what they mean.
@@ -29,11 +29,11 @@ Included:
 - The truth-level definition of the event kinematics and of the cross section in a bin, from the
   generator event record.
 - The combination of the four Q²-threshold samples into one sample of known normalisation.
-- The identification of the scattered electron as EICrecon performs it, with its efficiency and
-  misidentification rate measured against truth.
+- The identification of the scattered electron by the electron finder of the campaign's
+  reconstruction, with its efficiency and misidentification rate measured against truth.
 - The five kinematic reconstruction methods (electron, Jacquet–Blondel, double-angle, Σ, eΣ),
-  their resolution in x, Q² and y, and an analysis-level implementation shown to reproduce
-  EICrecon's.
+  implemented at analysis level from the identified electron, shown to reproduce EICrecon's
+  when given EICrecon's inputs, and their resolution in x, Q² and y.
 - Bin migration: response matrices, purity and stability, the rule that selects a method for each
   bin, and the rule that decides which bins are reported.
 - The bin-by-bin correction from reconstructed counts to the truth-level cross section, its
@@ -44,9 +44,10 @@ Included:
 
 Not included:
 
-- **QED radiative corrections.** The samples are generated without radiation, target T0.2
-  verifies that, and the result is defined at that level. Unfolding radiative effects belongs to a
-  plan built on samples that contain them.
+- **QED radiative corrections.** The samples contain the generator's QED radiation from the
+  incoming electron; target T0.2 records how much. The result is defined in leptonic variables at
+  the level of the samples as generated (convention 1), and no correction to the Born level is
+  made. Unfolding radiative effects belongs to a plan of its own.
 - **Backgrounds from outside the signal sample**: photoproduction events with a hadron
   misidentified as the scattered electron, beam–gas interactions, and pile-up from the bunch
   structure. The misidentification rate of T1.3 is the rate within deep-inelastic events only.
@@ -72,10 +73,14 @@ library, so that later plans in this area use them rather than rebuild them.
 2. **The reconstructed samples** are the four datasets with keys `reco_q2_*`: the Pythia 8
    neutral-current samples of campaign 26.07.1 in the `epic_craterlake` configuration, one per
    generator-level Q² threshold `datasets[].parameters.q2_min`. They are Rucio dataset
-   identifiers in the `epic` scope and each names the complete set of files of that dataset.
+   identifiers in the `epic` scope and each names the complete set of files of that dataset. The
+   files are located through Rucio; they are not on the storage area of the generator-level
+   samples.
 3. **The generator-level samples** are the four datasets with keys `evgen_q2_*`: the HepMC3 input
    from which the campaign simulated its events, as paths below `EPIC/` on the campaign storage.
-   These directories carry no campaign tag, so the file manifest with checksums that the
+   A dataset is the files directly in its directory whose names match
+   `datasets[].parameters.file_pattern`; subdirectories hold superseded files and are not part of
+   it. These directories carry no campaign tag, so the file manifest with checksums that the
    implementation records for them is what pins them.
 4. **The physical constants** are the entries of `external_inputs`, all from one edition of the
    Review of Particle Physics.
@@ -87,20 +92,34 @@ The project-wide [conventions](../../../CONVENTIONS.md) hold. This plan adds the
 1. **The truth-level kinematics are the invariants x, Q² and y of the project conventions,
    computed from the beam electron, the beam proton and the scattered electron of the event
    record.** In the generator-level samples the record is the HepMC3 event; in the reconstructed
-   samples it is the generator-particle collection of the same event. The lepton is bare. This
-   avoids the kinematics depending on which reconstruction algorithm's notion of "truth" a file
-   happens to store.
+   samples it is the generator-particle collection of the same event. The lepton is bare, and
+   the scattered electron is the one of the project conventions, reached from the beam electron
+   through the parent–daughter links of the record; the first final-state electron of the record
+   is not always that particle. Radiation from the lepton line changes nothing in this
+   definition: an event's kinematics are those of its beam electron and its scattered electron,
+   whatever was radiated between them. Values of x above one can result, and such events are
+   kept (convention 4). This avoids the kinematics depending on which reconstruction algorithm's
+   notion of "truth" a file happens to store; the truth-level kinematics collection of the
+   campaign output takes the first final-state electron and is not used.
 
-2. **Each sample is used only in its own Q² slice.** The four samples overlap: the sample with
-   threshold `q2_min` contains every event above that threshold. An event of the sample with
-   threshold Q²ᵢ is kept if and only if its truth-level Q² is below the threshold Q²ᵢ₊₁ of the
-   next sample; the highest sample has no upper limit. This avoids double counting, and it puts
-   the statistics of each sample where the cross section it was generated for is.
+2. **Each sample is used only in its own Q² slice, and the slices meet above the thresholds.**
+   The four samples overlap: the sample with threshold `q2_min` contains the events above that
+   threshold. The threshold is applied by the generator to its own variable and is not sharp in
+   the kinematics of convention 1: a sample contains events whose truth-level Q² lies below its
+   `q2_min`, and misses events just above it. A sample is therefore trusted only from its
+   boundary Bᵢ upward, where Bᵢ is its `q2_min` multiplied by
+   `10^(parameters.slicing.guard_cells / bins_per_decade)`, which is an edge of the grid of
+   convention 4. An event of the sample with boundary Bᵢ is kept if and only if its truth-level
+   Q² is at least Bᵢ and below the boundary Bᵢ₊₁ of the next sample; the lowest sample has no
+   lower limit and the highest no upper limit. This avoids double counting, keeps the incomplete
+   region just above each threshold out of the combination, and puts the statistics of each
+   sample where the cross section it was generated for is.
 
 3. **The weight of an event is its sample's cross section divided by the number of events of that
    sample that were processed.** The cross section of a generator-level sample is the
-   generator's own estimate, read from the cross-section record of the last event of each file
-   and averaged over the files of the sample weighted by their event counts. A reconstructed
+   generator's own estimate, read from the cross-section record of the last event of each file,
+   where the running estimate is most precise, and averaged over the files of the sample weighted
+   by their event counts. A reconstructed
    sample takes the cross section of the generator-level sample with the same threshold, and its
    number of processed events is the number of events in the files read, selected or not. This
    avoids any normalisation derived from the events that happen to pass a selection.
@@ -127,22 +146,29 @@ The project-wide [conventions](../../../CONVENTIONS.md) hold. This plan adds the
    this plan uses the definition only as a kinematic factor and extracts no structure function.
    The relative uncertainty of σᵣ in a cell is that of σ_cell.
 
-7. **An event is selected** if the campaign output contains an `InclusiveKinematicsElectron`
-   record for it, which is the case exactly when EICrecon identified a scattered-electron
-   candidate. For a given reconstruction method it must also have that method's record. No other
-   cut is applied.
+7. **An event is selected** if the campaign output contains at least one entry of
+   `ScatteredElectronsEMinusPz` for it, the output of the electron finder of the campaign's
+   reconstruction. For a given reconstruction method the method must also yield a value
+   (convention 9). No other cut is applied.
 
-8. **The scattered-electron candidate** of a selected event is the reconstructed particle that
-   its `InclusiveKinematicsElectron` record points to as the scattered electron. It is **correctly
-   identified** if the reconstructed-to-generated particle association of the campaign output
-   links it to the scattered electron of convention 1.
+8. **The scattered-electron candidate** of a selected event is the first entry of its
+   `ScatteredElectronsEMinusPz` collection. It is **correctly identified** if, among the
+   reconstructed-to-generated particle associations of the campaign output that involve it, the
+   one of largest weight links it to the scattered electron of convention 1. The campaign's
+   `InclusiveKinematics` collections are not built on this candidate: they take the reconstructed
+   particle associated with a generated electron, and so contain no electron identification.
 
-9. **The five reconstruction methods are EICrecon's**, read from the collections
-   `InclusiveKinematicsElectron`, `InclusiveKinematicsJB`, `InclusiveKinematicsDA`,
-   `InclusiveKinematicsSigma` and `InclusiveKinematicsESigma`. In tables they are named by the
-   entries of `parameters.methods`. The nominal analysis uses these collections directly. The
-   analysis-level implementation of T2.1 exists so that the systematic variations of Layer 5,
-   which change the inputs of the methods, can be propagated; it is used for nothing else.
+9. **The five reconstruction methods** are the electron, Jacquet–Blondel, double-angle, Σ and
+   eΣ methods of references 2 to 5, computed by the analysis-level implementation of T2.1 from
+   the scattered-electron candidate and the hadronic final state, with the nominal beam
+   four-momenta of `parameters.beam` and with sums formed in the head-on frame, as EICrecon does
+   at the campaign's release. The **hadronic final state** of a selected event is every entry of
+   `ReconstructedParticles` other than the candidate. A method yields no value for an event in
+   which its formula is undefined: the hadronic final state is empty, or its E − p_z sum is not
+   positive. In tables the methods are named by the entries of `parameters.methods`. The
+   campaign's collections `InclusiveKinematicsElectron`, `InclusiveKinematicsJB`,
+   `InclusiveKinematicsDA`, `InclusiveKinematicsSigma` and `InclusiveKinematicsESigma` are the
+   reference that T2.1 validates the implementation against, and are used for nothing else.
 
 10. **The two halves.** The files of each reconstructed sample, ordered by name, are assigned
     alternately to half A (even positions, counting from zero) and half B (odd positions).
@@ -165,8 +191,8 @@ The project-wide [conventions](../../../CONVENTIONS.md) hold. This plan adds the
     `stability_min`, and the number of unweighted selected events reconstructed in it at least
     `simulated_events_min`. The guard cells below the first result bin enter the response matrix,
     so that migration into the result bins from lower Q² is accounted for, and are never reported
-    as results: the samples contain no events below their threshold, so migration into the guard
-    cells themselves is incomplete.
+    as results: the lowest sample is incomplete below its threshold and just above it
+    (convention 2), so migration into the guard cells themselves is incomplete.
 
 14. **The correction factor of a result bin** is the truth-level cross section of the cell
     divided by the cross section of selected events reconstructed in the cell by the cell's
@@ -189,15 +215,17 @@ Tier: generator. Inputs: the four `evgen_q2_*` datasets.
 
 - **T0.1 — Truth-level kinematics from the event record.** Implement convention 1 for HepMC3
   events. Deliverable `truth_event_counts`: for each sample, the number of events, and the
-  smallest and largest truth-level Q², x and y. The quantity `min_true_q2_over_threshold` is the
-  smallest value, over all events of all samples, of the truth-level Q² divided by the sample's
-  `q2_min`. It compares the kinematics of this plan with the variable the generator itself cut
-  on.
+  smallest and largest truth-level Q², x and y, and the fraction of events whose truth-level Q²
+  is below the sample's `q2_min`. The quantity `max_fraction_below_threshold` is the largest of
+  these fractions over the samples. It compares the kinematics of this plan with the variable the
+  generator itself cut on: the two are not identical (convention 2), but an implementation that
+  follows the wrong lepton puts far more events below threshold than the bound allows.
 
-- **T0.2 — Absence of radiation from the lepton line.** Deliverable `lepton_line_radiation`:
-  for each sample, the number of events in which a photon descends from the beam electron or
-  from the scattered electron. The quantity `lepton_line_photon_fraction` is that number summed
-  over samples, divided by the total number of events.
+- **T0.2 — Radiation from the lepton line.** Deliverable `lepton_line_radiation`: for each
+  sample, the number and the fraction of events in which a photon is emitted from the lepton
+  line, separately for emission before and after the hard scattering, and the fraction of events
+  whose truth-level x exceeds one. It carries no criterion: it documents the level at which the
+  result is defined.
 
 - **T0.3 — Sample cross sections, weights, and the slice combination.** Implement conventions 2
   and 3. Deliverable `slice_weights`: for each sample, its cross section, its number of events,
@@ -230,8 +258,9 @@ Tier: simulation. Inputs: the four `reco_q2_*` datasets.
   It tests that the simulated subset is unbiased and that the two event-record interfaces agree.
 
 - **T1.2 — Efficiency of electron identification.** Deliverable `electron_efficiency`: for
-  every truth-level cell, the fraction of weighted events that are selected with a correctly
-  identified candidate (conventions 7 and 8), with its simulation-statistical uncertainty.
+  every truth-level cell, the fraction of weighted events that are selected, and the fraction
+  that are selected with a correctly identified candidate (conventions 7 and 8), each with its
+  simulation-statistical uncertainty.
 
 - **T1.3 — Misidentification.** Deliverable `electron_misidentification`: for every cell in the
   kinematics reconstructed by the electron method, the fraction of weighted selected events whose
@@ -241,14 +270,17 @@ Tier: simulation. Inputs: the four `reco_q2_*` datasets.
 
 Tier: simulation.
 
-- **T2.1 — An analysis-level implementation of the five methods.** Implement the electron,
-  Jacquet–Blondel, double-angle, Σ and eΣ methods (references 2 to 5) from the
-  scattered-electron candidate and the hadronic final state, with the definitions EICrecon uses
-  at the campaign's release: the same hadronic final state, the same frame, the same beam
-  four-momenta. Deliverable `kinematics_reproduction`: for each method and each of x, Q² and y,
-  the fraction of selected events in which the analysis-level value agrees with the EICrecon
-  collection within the relative tolerance `parameters.reproduction_tolerance`. The quantity
-  `kinematics_reproduction_fraction` is the smallest of these fractions.
+- **T2.1 — The five methods, validated against EICrecon.** Implement convention 9. To validate
+  the implementation, run it on EICrecon's own inputs instead of the candidate: as electron, the
+  reconstructed particle that the event's `InclusiveKinematicsElectron` record points to as the
+  scattered electron, and as hadronic final state, the particles that the event's
+  `HadronicFinalState` record lists as its hadrons. Deliverable `kinematics_reproduction`: for
+  each method and each of x, Q² and y, the number of events that have the corresponding EICrecon
+  record and the fraction of them in which the value so computed agrees with that record within
+  the relative tolerance `parameters.reproduction_tolerance`. The quantity
+  `kinematics_reproduction_fraction` is the smallest of these fractions. It tests the formulas,
+  the frame and the beam four-momenta on inputs that are identical by construction, so that any
+  difference in the nominal analysis is due to the electron candidate alone.
 
 - **T2.2 — Resolution.** Deliverable `kinematic_resolution`: for every truth-level cell, each
   method and each of x, Q² and y, the median of the ratio of reconstructed to truth-level value

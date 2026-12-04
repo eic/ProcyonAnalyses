@@ -298,5 +298,8 @@ Use the **Plan issue** template to report a problem with a plan's content, and t
 template for problems with how this repository operates. Both are for people. An agent that meets
 a defect in a plan while implementing it opens nothing here: it files the matter in the
 [tracker](https://github.com/eic/ProcyonTracker), class `plan`, where a human triages it. The pull
-request that amends the plan names the tracker issue it resolves, and says what had already been
-seen of the result when the amendment was written.
+request that amends the plan names the tracker issue it resolves, with the marker
+`<!--procyon-fixes:v1 {"issue":"eic/ProcyonTracker#<n>"}-->` on a line of its own in its
+description, and says what had already been seen of the result when the amendment was written.
+The tracker reads that marker: it records the amendment as merged, and as rolled out once the
+code repository pins it.

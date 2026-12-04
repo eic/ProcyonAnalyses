@@ -209,6 +209,23 @@ The project-wide [conventions](../../../CONVENTIONS.md) hold. This plan adds the
     by the nominal corrected cross section, minus one. Upward and downward variations are kept
     separately and signed.
 
+17. **The hard scattering of an event is located by the links of the event record alone.** The
+    *lepton line* is the chain of electrons of convention 1, from the beam electron to the
+    scattered electron, and its *vertices* are the end vertices of those electrons. The
+    *hard-scattering vertex* is the vertex of the lepton line that has an incoming particle
+    besides the line's electron: the point at which the line meets the hadron side. No generator
+    status code enters, so the definition does not depend on how a generator, or the converter
+    that wrote the record, numbers the steps of an event. A photon is *emitted from the lepton
+    line* if it is an outgoing particle of one of the line's vertices; what descends from such a
+    photon is not counted again. The emission is *before* the hard scattering at a vertex that
+    precedes the hard-scattering vertex along the line, *after* it at a vertex that follows, and
+    *at* it when the photon leaves the hard-scattering vertex itself, where the record does not
+    say which incoming particle radiated it. An event can belong to more than one of these three
+    classes. An event whose lepton line does not have exactly one hard-scattering vertex is
+    *unclassified* and belongs to none of them. This convention was written after the table of
+    T0.2 had been produced once, on the smallest file of each sample, with the hard-scattering
+    vertex identified as here; the pull request that added it records what had been seen.
+
 ## Layer 0: the truth level and its normalisation
 
 Tier: generator. Inputs: the four `evgen_q2_*` datasets.
@@ -221,11 +238,13 @@ Tier: generator. Inputs: the four `evgen_q2_*` datasets.
   generator itself cut on: the two are not identical (convention 2), but an implementation that
   follows the wrong lepton puts far more events below threshold than the bound allows.
 
-- **T0.2 — Radiation from the lepton line.** Deliverable `lepton_line_radiation`: for each
-  sample, the number and the fraction of events in which a photon is emitted from the lepton
-  line, separately for emission before and after the hard scattering, and the fraction of events
-  whose truth-level x exceeds one. It carries no criterion: it documents the level at which the
-  result is defined.
+- **T0.2 — Radiation from the lepton line.** Implement convention 17. Deliverable
+  `lepton_line_radiation`: for each sample, the number of events; the number and the fraction of
+  events in which a photon is emitted from the lepton line before the hard scattering, after it,
+  and at it, each class separately; the number and the fraction of unclassified events; and the
+  fraction of events whose truth-level x exceeds one. No event is left out or stops the
+  workflow for its classification: an unclassified event stays in the denominator of every
+  fraction. It carries no criterion: it documents the level at which the result is defined.
 
 - **T0.3 — Sample cross sections, weights, and the slice combination.** Implement conventions 2
   and 3. Deliverable `slice_weights`: for each sample, its cross section, its number of events,

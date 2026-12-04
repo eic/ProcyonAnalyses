@@ -15,7 +15,10 @@ never open a pull request or an issue here on your own initiative, because revie
 needs human attention. If an implementation reveals a defect in a plan — an ambiguity, a
 contradiction between `README.md` and `analysis.yaml`, a dataset identifier that does not
 resolve, a criterion that cannot be evaluated — say so in the code repo, on the pull request or
-issue you are working on, and leave the plan to a human.
+issue you are working on, file it in the [tracker](https://github.com/eic/ProcyonTracker) under the
+class `plan` as that repository's README describes, and leave the plan to a human. The tracker
+issue states the options and everything that has already been seen; it does not choose, least of
+all by what a choice does to a result.
 
 A human may ask an agent to help draft or revise a plan. Then the result is the human's
 contribution: they read all of it, they open the pull request, and its description says which
